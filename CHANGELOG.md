@@ -4,6 +4,19 @@ All notable changes to PKTenzanPassPatch will be documented in this file.
 
 ---
 
+## [1.0.2] - 2026-12-19
+
+### Fixed
+- **World Map Encounter Leak ([TenzanPassEncounterPatch.cs](Patches/TenzanPassEncounterPatch.cs))**:
+  - Updated `IsTenzanPass` to prioritize `BATTLE_DATA.id` / `BATTLE_DATA.name` before falling back to `CurrentMapId`, preventing stale `"va11"` map state from mutating World Map encounters after leaving Tenzan Pass.
+  - Added `MACHICON.MachiEnd` (`MachiEndPatch`) and `MapChapter.Start` (`MapChapterStartPatch`) hooks to clear or mark `CurrentMapId = "worldmap"` on map transitions.
+  - Reset per-battle tracking flags (`_battleHadChimera`, `_cycloneDropAwarded`) at the start of every `BattleDataSetup`.
+- **Configurable Cyclone Rune Drop Rate Enforcement ([TenzanPassEncounterPatch.cs](Patches/TenzanPassEncounterPatch.cs))**:
+  - Zeroed Chimera's vanilla `item_prob` slots during setup so `BattleManager.get_monster_okane` is the single source of truth for `TenzanChimeraCycloneDropRate` (`1–100%`).
+  - Guarded `OverlayAddItem2InitPatch` with `IsTenzanPass` and `_cycloneDropAwarded` so missed drop rolls are no longer overridden.
+
+---
+
 ## [1.0.1] - 2026-11-03
 
 ### Changed
