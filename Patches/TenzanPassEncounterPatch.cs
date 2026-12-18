@@ -30,6 +30,7 @@ namespace PKTenzanPassPatch.Patches
         public static string CurrentMapId = "";
         private static bool _loggedTenzanInfo = false;
         internal static bool _battleHadChimera = false;
+        internal static bool _cycloneDropAwarded = false;
         internal static GSD2::MONSTER_DATA _cachedMinotaur = null;
         internal static GSD2::MONSTER_DATA _cachedMagus = null;
         internal static GSD2::MONSTER_DATA _cachedChimera = null;
@@ -39,11 +40,13 @@ namespace PKTenzanPassPatch.Patches
             try
             {
                 harmony.PatchAll(typeof(EventInitPatch));
+                harmony.PatchAll(typeof(MachiEndPatch));
+                harmony.PatchAll(typeof(MapChapterStartPatch));
                 harmony.PatchAll(typeof(BattleDataSetupPatch));
                 harmony.PatchAll(typeof(InitNewMonsterPatch));
                 harmony.PatchAll(typeof(GetMonsterOkanePatch));
                 harmony.PatchAll(typeof(OverlayAddItem2InitPatch));
-                Plugin.Log.LogInfo("[TenzanPassEncounterPatch] Registered Tenzan Pass encounter patches (EventInit, BattleDataSetup & Loot) successfully.");
+                Plugin.Log.LogInfo("[TenzanPassEncounterPatch] Registered Tenzan Pass encounter patches (EventInit, MachiEnd, MapChapter, BattleDataSetup & Loot) successfully.");
             }
             catch (Exception ex)
             {
@@ -53,19 +56,57 @@ namespace PKTenzanPassPatch.Patches
 
         public static bool IsTenzanPass(string currentMapId, GSD2::BATTLE_DATA battleData)
         {
-            if (!string.IsNullOrEmpty(currentMapId) && currentMapId.StartsWith("va11", StringComparison.OrdinalIgnoreCase))
-                return true;
-
-            if (battleData != null && !string.IsNullOrEmpty(battleData.id))
+            if (battleData != null)
             {
-                if (battleData.id.IndexOf("va11", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    battleData.id.IndexOf("tenzan", StringComparison.OrdinalIgnoreCase) >= 0)
+                if (!string.IsNullOrEmpty(battleData.id))
                 {
-                    return true;
+                    return battleData.id.IndexOf("va11", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                           battleData.id.IndexOf("tenzan", StringComparison.OrdinalIgnoreCase) >= 0;
+                }
+
+                if (!string.IsNullOrEmpty(battleData.name))
+                {
+                    return battleData.name.IndexOf("va11", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                           battleData.name.IndexOf("tenzan", StringComparison.OrdinalIgnoreCase) >= 0;
                 }
             }
 
+            if (string.Equals(currentMapId, "worldmap", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (!string.IsNullOrEmpty(currentMapId) && currentMapId.StartsWith("va11", StringComparison.OrdinalIgnoreCase))
+                return true;
+
             return false;
+        }
+
+        /// <summary>
+        /// Clears CurrentMapId whenever exiting a town/dungeon (e.g. leaving Tenzan Pass onto
+        /// the World Map, reloading a save, or returning to Title) so stale "va11" never leaks
+        /// into subsequent World Map battles.
+        /// </summary>
+        [HarmonyPatch(typeof(MACHICON), nameof(MACHICON.MachiEnd))]
+        public static class MachiEndPatch
+        {
+            [HarmonyPostfix]
+            public static void Postfix()
+            {
+                CurrentMapId = "";
+            }
+        }
+
+        /// <summary>
+        /// Marks CurrentMapId as "worldmap" when entering the Suikoden II World Map chapter,
+        /// ensuring World Map encounters never inherit a stale town/dungeon map ID.
+        /// </summary>
+        [HarmonyPatch(typeof(GSD2::MapChapter), nameof(GSD2::MapChapter.Start))]
+        public static class MapChapterStartPatch
+        {
+            [HarmonyPrefix]
+            public static void Prefix()
+            {
+                CurrentMapId = "worldmap";
+            }
         }
 
         /// <summary>
@@ -83,9 +124,6 @@ namespace PKTenzanPassPatch.Patches
             {
                 try
                 {
-                    if (Plugin.Config == null || !Plugin.Config.EnableTenzanChimeraFix.Value)
-                        return;
-
                     string mapId = __result?.mdat?.name;
                     if (string.IsNullOrEmpty(mapId) && __instance != null)
                     {
@@ -97,6 +135,9 @@ namespace PKTenzanPassPatch.Patches
                     }
 
                     CurrentMapId = mapId ?? "";
+
+                    if (Plugin.Config == null || !Plugin.Config.EnableTenzanChimeraFix.Value)
+                        return;
 
                     bool isVa11 = CurrentMapId.StartsWith("va11", StringComparison.OrdinalIgnoreCase);
 
@@ -242,17 +283,22 @@ namespace PKTenzanPassPatch.Patches
                     }
                 }
 
+                // Keep vanilla drop prob at 0 so GetMonsterOkanePatch.Postfix is the single
+                // source of truth for TenzanChimeraCycloneDropRate (1-100%).
                 if (chimeraObj.item_prob == null || chimeraObj.item_prob.Length < 3)
                 {
                     var probs = new Il2CppStructArray<byte>(3);
-                    probs[0] = 255; // 100% drop probability
+                    probs[0] = 0;
                     probs[1] = 0;
                     probs[2] = 0;
                     chimeraObj.item_prob = probs;
                 }
                 else
                 {
-                    chimeraObj.item_prob[0] = 255;
+                    for (int i = 0; i < chimeraObj.item_prob.Length; i++)
+                    {
+                        chimeraObj.item_prob[i] = 0;
+                    }
                 }
             }
             catch (Exception ex)
@@ -445,6 +491,9 @@ namespace PKTenzanPassPatch.Patches
             {
                 try
                 {
+                    _battleHadChimera = false;
+                    _cycloneDropAwarded = false;
+
                     if (Plugin.Config == null || !Plugin.Config.EnableTenzanChimeraFix.Value)
                         return;
 
@@ -457,8 +506,6 @@ namespace PKTenzanPassPatch.Patches
 
                     if (!IsTenzanPass(currentMapId, battleData))
                         return;
-
-                    _battleHadChimera = false;
 
                     // Ensure Tenzan battle data is fully configured as fallback/safeguard
                     ConfigureTenzanBattleData(battleData, "BattleDataSetup");
@@ -727,6 +774,7 @@ namespace PKTenzanPassPatch.Patches
 
                     if (roll <= dropRate)
                     {
+                        _cycloneDropAwarded = true;
                         var monsterItem = bw.exit_work.monster_item;
                         if (monsterItem == null)
                         {
@@ -742,6 +790,7 @@ namespace PKTenzanPassPatch.Patches
                     }
                     else
                     {
+                        _cycloneDropAwarded = false;
                         Plugin.Log.LogInfo($"[TenzanPassEncounterPatch] get_monster_okane Postfix: Cyclone Rune drop roll missed (Roll: {roll}/{dropRate}%).");
                     }
                 }
@@ -764,10 +813,11 @@ namespace PKTenzanPassPatch.Patches
                         return;
 
                     string currentMapId = CurrentMapId ?? "";
-                    if (!currentMapId.StartsWith("va11", StringComparison.OrdinalIgnoreCase))
+                    var battleData = GSD2::OldSrcBase.sys_work?.battle_data;
+                    if (!IsTenzanPass(currentMapId, battleData))
                         return;
 
-                    if (_battleHadChimera && get_item != null)
+                    if (_battleHadChimera && _cycloneDropAwarded && get_item != null)
                     {
                         if (get_item.item_no == 0)
                         {
