@@ -14,6 +14,7 @@ All notable changes to PKTenzanPassPatch will be documented in this file.
 - **Configurable Cyclone Rune Drop Rate Enforcement ([TenzanPassEncounterPatch.cs](Patches/TenzanPassEncounterPatch.cs))**:
   - Zeroed Chimera's vanilla `item_prob` slots during setup so `BattleManager.get_monster_okane` is the single source of truth for `TenzanChimeraCycloneDropRate` (`1–100%`).
   - Guarded `OverlayAddItem2InitPatch` with `IsTenzanPass` and `_cycloneDropAwarded` so missed drop rolls are no longer overridden.
+  - Preserved existing enemy drops in `GetMonsterOkanePatch.Postfix`: if `battle_work.exit_work.monster_item.item_no != 0`, the Cyclone Rune roll is skipped (and `_cycloneDropAwarded` is reset to `false`) so Minotaurus and Magus drops are never overwritten.
 
 ---
 

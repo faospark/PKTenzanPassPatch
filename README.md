@@ -9,7 +9,7 @@ In the original PS1 release (and ported into the HD Remaster), Chimera's stats, 
 ## Features
 
 - **Chimera Restoration (`EnableTenzanChimeraFix`)**: Restores the 3 omitted Chimera party formations into Tenzan Pass encounter slots (~30% encounter rate).
-- **Configurable Cyclone Rune Drop (`TenzanChimeraCycloneDropRate`)**: Sets Chimera's Cyclone Rune drop rate from `1` to `100%` (default: `100%`).
+- **Configurable Cyclone Rune Drop (`TenzanChimeraCycloneDropRate`)**: Sets Chimera's Cyclone Rune drop rate from `1` to `100%` (default: `100%`). Only awards the rune when the post-battle drop slot is empty, preserving drops from Minotaurus and Magus.
 - **Force Chimera Encounter (`ForceTenzanChimeraEncounter`)**: Optional testing toggle to make all Tenzan Pass encounters Chimera formations.
 - **Crash-Safe In-Memory Patching**: Patches encounter and battlefield grid data in memory without modifying game archive files.
 

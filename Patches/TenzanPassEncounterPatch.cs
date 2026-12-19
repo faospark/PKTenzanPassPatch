@@ -769,13 +769,20 @@ namespace PKTenzanPassPatch.Patches
                     if (!chimeraDefeated)
                         return;
 
+                    var monsterItem = bw.exit_work.monster_item;
+                    if (monsterItem != null && monsterItem.item_no != 0)
+                    {
+                        _cycloneDropAwarded = false;
+                        Plugin.Log.LogInfo($"[TenzanPassEncounterPatch] get_monster_okane Postfix: Preserving existing drop (item_no={monsterItem.item_no}, use_cnt=0x{monsterItem.use_cnt:X}); skipping Cyclone Rune roll.");
+                        return;
+                    }
+
                     int dropRate = Plugin.Config.TenzanChimeraCycloneDropRate.Value;
                     int roll = UnityEngine.Random.Range(1, 101);
 
                     if (roll <= dropRate)
                     {
                         _cycloneDropAwarded = true;
-                        var monsterItem = bw.exit_work.monster_item;
                         if (monsterItem == null)
                         {
                             monsterItem = new GSD2::PARTY_ITEM();
